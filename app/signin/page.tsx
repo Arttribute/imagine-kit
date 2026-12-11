@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
@@ -10,33 +10,26 @@ import { Sparkles } from "lucide-react";
 function SignupPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { data: session, status } = useSession();
-
-  const previousPage =
-    typeof window !== "undefined" && document.referrer
-      ? new URL(document.referrer).pathname // Extract just the path part
+  const { status } = useSession();
+  const [error, setError] = useState(false);
+  const from = searchParams.get("from");
+  const redirectTo =
+    from?.startsWith("/") && !from.startsWith("//") && !/[\\\s]/.test(from)
+      ? from
       : "/worlds";
 
-  const redirectTo = searchParams.get("from") || previousPage;
-
   useEffect(() => {
-    console.log("Redirecting to", redirectTo);
     if (status === "authenticated") {
       router.replace(redirectTo);
     }
   }, [status, router, redirectTo]);
 
   const handleGoogleLogin = async () => {
-    const response = await signIn("google", {
-      callbackUrl: `${window.location.origin}${redirectTo}`, // Use the dynamic redirectTo value
-      redirect: false,
-    });
-
-    if (response?.error) {
-      console.error("Google sign-in error:", response.error);
-      // Handle the error (e.g., display a message to the user)
-    } else if (response?.url) {
-      window.location.href = response.url; // Redirect after successful sign-in
+    setError(false);
+    try {
+      await signIn("google", { callbackUrl: redirectTo });
+    } catch {
+      setError(true);
     }
   };
 
@@ -94,6 +87,11 @@ function SignupPage() {
               <span>Sign in with Google</span>
             </Button>
           </div>
+          {error && (
+            <p className="mt-3 text-center text-sm text-red-700" role="alert">
+              Could not start Google sign-in. Please try again.
+            </p>
+          )}
         </div>
       </div>
       <div className="z-10 flex items-center justify-center text-center mt-10 text-xs px-8 text-gray-600">

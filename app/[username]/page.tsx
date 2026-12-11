@@ -1,4 +1,5 @@
 "use client";
+import { useParams } from "next/navigation";
 
 import React, { useEffect, useState } from "react";
 import UserDetails from "@/components/account/UserDetails";
@@ -20,7 +21,8 @@ interface CustomSession {
   user?: CustomUser;
 }
 
-export default function Profile({ params }: { params: { username: string } }) {
+export default function Profile() {
+  const params = useParams<{ username: string }>();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [publishedWorlds, setPublishedWorlds] = useState<any[]>([]);

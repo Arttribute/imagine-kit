@@ -1,6 +1,9 @@
 "use client";
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import axios from "axios";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { v4 as uuidv4 } from "uuid"; // For generating execution IDs
 
 // User-Facing Components
@@ -115,6 +118,8 @@ const filterBase64FromObject = (obj: any): any => {
 };
 
 const RuntimeEngine: React.FC<RuntimeEngineProps> = ({ data }) => {
+  const { status } = useSession();
+  const pathname = usePathname();
   const [nodes, setNodes] = useState<NodeData[]>(data.nodes);
   const [edges, setEdges] = useState<EdgeData[]>(data.edges);
   const [uiComponents, setUIComponents] = useState<UIComponentData[]>(
@@ -678,6 +683,10 @@ const RuntimeEngine: React.FC<RuntimeEngineProps> = ({ data }) => {
         .flat()
     : uiComponents;
 
+  const requiresSignIn = status === "unauthenticated" && nodes.some((node) =>
+    ["llm", "imageGen", "textToSpeech", "speechToText"].includes(node.type)
+  );
+
   return (
     <div
       className={`${
@@ -688,6 +697,15 @@ const RuntimeEngine: React.FC<RuntimeEngineProps> = ({ data }) => {
         flexDirection: isMobile ? "column" : "initial", // Stack components vertically for mobile
       }}
     >
+      {requiresSignIn && (
+        <Link
+          href={{ pathname: "/signin", query: { from: pathname } }}
+          className="fixed bottom-4 right-4 z-20 rounded-md bg-indigo-700 px-3 py-2 text-sm text-white"
+          target="_top"
+        >
+          Sign in to run AI steps
+        </Link>
+      )}
       <div
         style={{
           position: "relative",

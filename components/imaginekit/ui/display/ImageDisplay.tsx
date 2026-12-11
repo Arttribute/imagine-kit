@@ -65,11 +65,9 @@ function SingleImageItem({
 }) {
   const [isQrVisible, setIsQrVisible] = useState(false);
 
-  // The forced-download (fallback) URL:
-  // If forced download fails, the server route will show the image in browser.
-  const downloadApiUrl = `https://www.imaginekit.io/api/download?url=${encodeURIComponent(
-    image
-  )}&filename=image-${index}.png`;
+  const isLocalImage = image.startsWith("data:image/");
+  const extension = image.startsWith("data:image/jpeg;") ? "jpg" : "png";
+  const filename = `image-${index}.${extension}`;
 
   // Toggle function to switch between Image and QR Code
   const toggleQr = () => setIsQrVisible((prev) => !prev);
@@ -90,9 +88,12 @@ function SingleImageItem({
         <DialogContent>
           <div className="flex flex-col items-center">
             {/* Conditionally render either the Image or the large QR code */}
-            {isQrVisible ? (
+            {isQrVisible && !isLocalImage ? (
               <QRCode
-                value={downloadApiUrl}
+                value={new URL(
+                  `/api/download?${new URLSearchParams({ url: image, filename })}`,
+                  window.location.origin
+                ).toString()}
                 size={440} // Increase size for visibility
                 bgColor="#FFFFFF"
                 fgColor="#000000"
@@ -113,20 +114,22 @@ function SingleImageItem({
           {/* Bottom-right buttons: Toggle QR + Download */}
           <div className="absolute bottom-0 right-0 m-2 flex items-center space-x-2">
             {/* Button to toggle between QR code and Image */}
-            <button
-              onClick={toggleQr}
-              className="bg-blue-500 hover:bg-blue-600 text-white font-bold p-2 rounded-lg"
-            >
-              {isQrVisible ? (
-                <ImageIcon className="w-4 h-4" />
-              ) : (
-                <QrCodeIcon className="w-4 h-4" />
-              )}
-            </button>
+            {!isLocalImage && (
+              <button
+                onClick={toggleQr}
+                className="bg-blue-500 hover:bg-blue-600 text-white font-bold p-2 rounded-lg"
+              >
+                {isQrVisible ? (
+                  <ImageIcon className="w-4 h-4" />
+                ) : (
+                  <QrCodeIcon className="w-4 h-4" />
+                )}
+              </button>
+            )}
 
             {/* Desktop Download Button */}
             <button
-              onClick={() => handleDownload(image, `image-${index}.png`)}
+              onClick={() => handleDownload(image, filename)}
               className="bg-indigo-500 hover:bg-indigo-600 text-white font-bold p-2 rounded-lg"
             >
               <DownloadIcon className="w-4 h-4" />
@@ -138,7 +141,7 @@ function SingleImageItem({
       {/* Optional Download button on the thumbnail itself */}
       <div className="absolute bottom-0 right-0 m-2">
         <button
-          onClick={() => handleDownload(image, `image-${index}.png`)}
+          onClick={() => handleDownload(image, filename)}
           className="bg-indigo-500 hover:bg-indigo-600 text-white font-bold p-2 mr-3 mb-5 rounded-lg"
         >
           <DownloadIcon className="w-3 h-3" />

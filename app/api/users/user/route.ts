@@ -4,6 +4,16 @@ import User from "@/models/User";
 import App from "@/models/App";
 import BuildChatInteraction from "@/models/BuildChatInteraction";
 import { NextResponse } from "next/server";
+import { getSessionUserId, signInRequired } from "@/lib/configs/auth/session";
+import { publicOwnerFields, publicWorlds } from "@/lib/worldAccess";
+import { z } from "zod";
+
+const profileUpdate = z.object({
+  username: z.string().min(3).regex(/^[a-z0-9_]+$/).optional(),
+  display_name: z.string().optional(),
+  bio: z.string().optional(),
+  profile_image: z.string().optional(),
+});
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -13,18 +23,21 @@ export async function GET(request: Request) {
     await dbConnect();
 
     // Find the user by username
-    const user = await User.findOne({ username }).sort({ createdAt: -1 });
+    const user = await User.findOne({ username }).select("-email").sort({ createdAt: -1 });
     if (!user) {
       return new NextResponse("User not found", { status: 404 });
     }
 
-    // (Optional) you can still retrieve all the user’s apps:
-    const userApps = await App.find({ owner: user._id })
+    const isOwner = (await getSessionUserId()) === user._id.toString();
+    const userApps = await App.find({
+      owner: user._id,
+      ...(isOwner ? {} : publicWorlds),
+    })
       .sort({ createdAt: -1 })
-      .populate("owner");
+      .populate("owner", publicOwnerFields);
 
     // 1) Aggregate the user’s BuildChatInteraction to find last usage per app
-    const appsByLastInteraction = await BuildChatInteraction.aggregate([
+    const appsByLastInteraction = isOwner ? await BuildChatInteraction.aggregate([
       { $match: { owner: user._id } },
       {
         $group: {
@@ -53,7 +66,7 @@ export async function GET(request: Request) {
           "app.banner_url": 1,
         },
       },
-    ]);
+    ]) : [];
 
     // Return both the user info and your new aggregator data
     return new NextResponse(
@@ -72,15 +85,29 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
+  if (id !== userId) {
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
+  }
   try {
-    await dbConnect();
     const { detailsToUpdate } = await request.json();
 
-    const updatedUser = await User.findByIdAndUpdate(id, detailsToUpdate, {
-      new: true,
-    });
+    const details = profileUpdate.safeParse(detailsToUpdate);
+    if (!details.success) {
+      return NextResponse.json({ error: "Invalid profile details" }, { status: 400 });
+    }
+    await dbConnect();
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { $set: details.data },
+      { new: true, runValidators: true }
+    ).select("-email");
+    if (!updatedUser) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
     return new NextResponse(JSON.stringify(updatedUser), {
       status: 200,
     });

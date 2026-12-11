@@ -4,6 +4,8 @@ import Node from "@/models/Node";
 import Edge from "@/models/Edge";
 import UIComponent from "@/models/UIComponent";
 import { NextResponse } from "next/server";
+import { getSessionUserId, signInRequired } from "@/lib/configs/auth/session";
+import { canEditWorlds, canReadWorld } from "@/lib/worldAccess";
 
 export const revalidate = 0;
 /**
@@ -14,6 +16,9 @@ export async function GET(request: Request) {
   const app_id = searchParams.get("appId");
   try {
     await dbConnect();
+    if (!(await canReadWorld(app_id))) {
+      return NextResponse.json({ error: "World not found" }, { status: 404 });
+    }
     const nodes = await Node.find({ app_id }).sort({ createdAt: -1 });
     return NextResponse.json(nodes, { status: 200 });
   } catch (error: any) {
@@ -26,12 +31,19 @@ export async function GET(request: Request) {
  * POST /api/nodes - Create a new node
  */
 export async function POST(request: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
+
   try {
     await dbConnect();
     const { nodes } = await request.json(); // Destructure nodes array from request
 
     if (!nodes || !Array.isArray(nodes)) {
       return new NextResponse("Invalid nodes data", { status: 400 });
+    }
+
+    if (!(await canEditWorlds(nodes.map((row) => row?.app_id), userId))) {
+      return NextResponse.json({ error: "World not found" }, { status: 404 });
     }
 
     const savedNodes = await Promise.all(
@@ -64,11 +76,12 @@ export async function POST(request: Request) {
 // app/api/nodes/route.ts
 
 export async function DELETE(request: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
+
   const { searchParams } = new URL(request.url);
   const nodeId = searchParams.get("id"); // This is now the `node_id`
   const appId = searchParams.get("appId");
-  console.log("nodeId", nodeId);
-  console.log("appId", appId);
 
   if (!nodeId) {
     return NextResponse.json({ error: "Node ID is required" }, { status: 400 });
@@ -80,6 +93,10 @@ export async function DELETE(request: Request) {
 
   try {
     await dbConnect();
+
+    if (!(await canEditWorlds([appId], userId))) {
+      return NextResponse.json({ error: "World not found" }, { status: 404 });
+    }
 
     // Find the node using `node_id` instead of `_id`
     const nodeToDelete = await Node.findOne({ node_id: nodeId, app_id: appId });

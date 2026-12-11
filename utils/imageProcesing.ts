@@ -17,10 +17,10 @@ export async function getImageBase64(imageUrl: string) {
 
 export async function getImageBlob(imageUrl: string) {
   try {
-    // Fetch the binary image data from the Next.js API route
-    const response = await fetch(
-      `/api/imageproxy/blob?imageUrl=${encodeURIComponent(imageUrl)}`
-    );
+    const url = imageUrl.startsWith("data:image/")
+      ? imageUrl
+      : `/api/imageproxy/blob?imageUrl=${encodeURIComponent(imageUrl)}`;
+    const response = await fetch(url);
 
     if (!response.ok) {
       throw new Error("Error fetching image");

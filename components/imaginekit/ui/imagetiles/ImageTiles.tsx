@@ -52,6 +52,7 @@ const ImageTiles: React.FC<Props> = ({ src, numCols, loading }) => {
         console.error("Invalid URL");
         return;
       }
+      if (url.startsWith("data:image/")) return url;
 
       //get base64 image
       const base64 = await getImageBase64(url);
@@ -117,7 +118,7 @@ const ImageTiles: React.FC<Props> = ({ src, numCols, loading }) => {
         }
         setShuffledPositions(tempPositions);
         setLoadingImage(false);
-        URL.revokeObjectURL(dataUrl);
+        if (dataUrl.startsWith("blob:")) URL.revokeObjectURL(dataUrl);
       };
     };
 

@@ -2,6 +2,8 @@
 import dbConnect from "@/lib/dbConnect";
 import Edge from "@/models/Edge";
 import { NextResponse } from "next/server";
+import { getSessionUserId, signInRequired } from "@/lib/configs/auth/session";
+import { canEditWorlds, canReadWorld } from "@/lib/worldAccess";
 
 /**
  * GET /api/edges - Get all edges
@@ -11,6 +13,9 @@ export async function GET(request: Request) {
   const app_id = searchParams.get("appId");
   try {
     await dbConnect();
+    if (!(await canReadWorld(app_id))) {
+      return NextResponse.json({ error: "World not found" }, { status: 404 });
+    }
     const edges = await Edge.find({ app_id }).sort({ createdAt: -1 });
     return NextResponse.json(edges, { status: 200 });
   } catch (error: any) {
@@ -23,12 +28,19 @@ export async function GET(request: Request) {
  * POST /api/edges - Create a new edge
  */
 export async function POST(request: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
+
   try {
     await dbConnect();
     const { edges } = await request.json(); // Destructure edges array from request
 
     if (!edges || !Array.isArray(edges)) {
       return new NextResponse("Invalid edges data", { status: 400 });
+    }
+
+    if (!(await canEditWorlds(edges.map((row) => row?.app_id), userId))) {
+      return NextResponse.json({ error: "World not found" }, { status: 404 });
     }
 
     const savedEdges = await Promise.all(
@@ -61,6 +73,9 @@ export async function POST(request: Request) {
  * DELETE /api/edges/:id - Delete an edge by ID
  */
 export async function DELETE(request: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
+
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
 
@@ -70,7 +85,11 @@ export async function DELETE(request: Request) {
 
   try {
     await dbConnect();
-    const deletedEdge = await Edge.findByIdAndDelete(id);
+    const item = await Edge.findById(id).select("app_id");
+    if (!item || !(await canEditWorlds([item.app_id.toString()], userId))) {
+      return NextResponse.json({ error: "World not found" }, { status: 404 });
+    }
+    const deletedEdge = await Edge.findOneAndDelete({ _id: id, app_id: item.app_id });
 
     if (!deletedEdge) {
       return NextResponse.json({ error: "Edge not found" }, { status: 404 });

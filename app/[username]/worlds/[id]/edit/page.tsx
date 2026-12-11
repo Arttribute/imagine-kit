@@ -7,7 +7,7 @@ import { Provider } from "react-redux";
 import Editor from "@/components/editor/Editor";
 import { useSession } from "next-auth/react"; // Assuming next-auth is used for session
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 
 interface CustomUser {
   username?: string | null;
@@ -17,11 +17,8 @@ interface CustomSession {
   user?: CustomUser;
 }
 
-export default function EditWorld({
-  params,
-}: {
-  params: { username: string; id: string };
-}) {
+export default function EditWorld() {
+  const params = useParams<{ username: string; id: string }>();
   const { data: session, status } = useSession() as {
     data: CustomSession;
     status: string;
@@ -51,7 +48,7 @@ export default function EditWorld({
         router.push(`/${username}/worlds/${appId}`);
       }
     }
-  }, [session, status, username, router]);
+  }, [session, status, username, appId, router]);
 
   if (loading) return <div>Loading...</div>;
 
