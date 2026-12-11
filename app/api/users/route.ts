@@ -1,47 +1,27 @@
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
+import { getSessionUserId, signInRequired } from "@/lib/configs/auth/session";
 import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
     await dbConnect();
-    const users = await User.find().sort({
-      createdAt: -1,
-    });
-    return new NextResponse(JSON.stringify(users), {
-      status: 200,
-    });
-  } catch (error: any) {
-    return new NextResponse(error.message, {
-      status: 500,
-    });
+    return NextResponse.json(await User.find().select("-email").sort({ createdAt: -1 }));
+  } catch {
+    return NextResponse.json({ error: "Could not load users" }, { status: 503 });
   }
 }
 
-export async function POST(request: Request) {
+export async function POST() {
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
+
   try {
     await dbConnect();
-    const { email, name, onchain_address } = await request.json();
-
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return new NextResponse(JSON.stringify(existingUser), {
-        status: 200,
-      });
-    }
-
-    const user = await User.create({
-      email,
-      name,
-      onchain_address,
-    });
-
-    return new NextResponse(JSON.stringify(user), {
-      status: 201,
-    });
-  } catch (error: any) {
-    return new NextResponse(error.message, {
-      status: 500,
-    });
+    const user = await User.findById(userId);
+    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    return NextResponse.json(user);
+  } catch {
+    return NextResponse.json({ error: "Could not load user" }, { status: 503 });
   }
 }

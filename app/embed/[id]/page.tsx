@@ -1,4 +1,5 @@
 "use client";
+import { useParams } from "next/navigation";
 import { useState, useEffect } from "react";
 import RuntimeEngine from "@/components/RuntimeEngine";
 import { useSession } from "next-auth/react";
@@ -23,7 +24,8 @@ interface App {
   is_private: boolean;
 }
 
-export default function EmbedPage({ params }: { params: { id: string } }) {
+export default function EmbedPage() {
+  const params = useParams<{ id: string }>();
   const [appData, setAppData] = useState<{ app: App | null; loading: boolean }>(
     {
       app: null,
@@ -72,7 +74,7 @@ export default function EmbedPage({ params }: { params: { id: string } }) {
     if (nodes.length > 0 && edges.length > 0 && uiComponents.length > 0) {
       setLoadingComponents(false);
     }
-  }, [nodes, edges, uiComponents, uiComponents]);
+  }, [nodes, edges, uiComponents]);
 
   if (appData.loading) return <LoadingWorld />;
   if (!app) return <div>App not found</div>;

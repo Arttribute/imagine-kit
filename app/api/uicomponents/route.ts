@@ -2,6 +2,8 @@
 import dbConnect from "@/lib/dbConnect";
 import UIComponent from "@/models/UIComponent";
 import { NextResponse } from "next/server";
+import { getSessionUserId, signInRequired } from "@/lib/configs/auth/session";
+import { canEditWorlds, canReadWorld } from "@/lib/worldAccess";
 
 /**
  * GET /api/uicomponents - Get all UI components
@@ -9,9 +11,11 @@ import { NextResponse } from "next/server";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const app_id = searchParams.get("appId");
-  console.log("app_id", app_id);
   try {
     await dbConnect();
+    if (!(await canReadWorld(app_id))) {
+      return NextResponse.json({ error: "World not found" }, { status: 404 });
+    }
     const uiComponents = await UIComponent.find({ app_id }).sort({
       createdAt: -1,
     });
@@ -26,12 +30,19 @@ export async function GET(request: Request) {
  * POST /api/uicomponents - Create a new UI component
  */
 export async function POST(request: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
+
   try {
     await dbConnect();
     const { uiComponents } = await request.json(); // Destructure uiComponents array from request
 
     if (!uiComponents || !Array.isArray(uiComponents)) {
       return new NextResponse("Invalid UI components data", { status: 400 });
+    }
+
+    if (!(await canEditWorlds(uiComponents.map((row) => row?.app_id), userId))) {
+      return NextResponse.json({ error: "World not found" }, { status: 404 });
     }
 
     const savedComponents = await Promise.all(
@@ -57,6 +68,9 @@ export async function POST(request: Request) {
  * DELETE /api/uicomponents/:id - Delete a UI component by ID
  */
 export async function DELETE(request: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
+
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
 
@@ -69,7 +83,11 @@ export async function DELETE(request: Request) {
 
   try {
     await dbConnect();
-    const deletedUIComponent = await UIComponent.findByIdAndDelete(id);
+    const item = await UIComponent.findById(id).select("app_id");
+    if (!item || !(await canEditWorlds([item.app_id.toString()], userId))) {
+      return NextResponse.json({ error: "World not found" }, { status: 404 });
+    }
+    const deletedUIComponent = await UIComponent.findOneAndDelete({ _id: id, app_id: item.app_id });
 
     if (!deletedUIComponent) {
       return NextResponse.json(

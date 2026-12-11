@@ -6,10 +6,16 @@ import Node from "@/models/Node";
 import Edge from "@/models/Edge";
 import UIComponent from "@/models/UIComponent";
 import { NextResponse } from "next/server";
+import { getSessionUserId, signInRequired } from "@/lib/configs/auth/session";
+import { visibleWorlds } from "@/lib/worldAccess";
+import { isObjectIdOrHexString } from "mongoose";
 
 export async function POST(request: Request) {
-  const { owner, appId } = await request.json();
-  if (!appId) {
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
+
+  const { appId } = await request.json();
+  if (!isObjectIdOrHexString(appId)) {
     return NextResponse.json(
       { error: "Original app ID is required" },
       { status: 400 }
@@ -19,7 +25,11 @@ export async function POST(request: Request) {
   try {
     await dbConnect();
     // 1) Find the original app
-    const originalApp = await App.findById(appId);
+    const originalApp = await App.findOne({
+      _id: appId,
+      is_remixable: { $ne: false },
+      ...visibleWorlds(userId),
+    });
     if (!originalApp) {
       return NextResponse.json(
         { error: "Original app not found" },
@@ -34,7 +44,7 @@ export async function POST(request: Request) {
     // 3) Create the new app
     const newAppName = originalApp.name + "-remix";
     const newApp = new App({
-      owner, // or use the currently logged-in user if needed
+      owner: userId,
       name: newAppName,
       description: originalApp.description,
       banner_url: originalApp.banner_url,

@@ -1,116 +1,99 @@
-import NextAuth, { NextAuthOptions, User as NextAuthUser } from "next-auth";
-import GoogleProvider from "next-auth/providers/google";
+import { randomBytes } from "node:crypto";
+import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
+import GoogleProvider from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
 import User from "@/models/User";
 import dbConnect from "@/lib/dbConnect";
 
-// Define custom types for the NextAuth user
-interface UserSession extends NextAuthUser {
-  isProfileCompleted?: boolean;
-}
-
 export const authOptions: NextAuthOptions = {
+  session: { strategy: "jwt" },
   providers: [
     CredentialsProvider({
-      id: "credentials",
       name: "Credentials",
       credentials: {
-        email: { label: "Email", type: "text" },
+        email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        // Handle the case where credentials might be undefined
-        if (!credentials) {
+        if (!credentials?.email || !credentials.password) return null;
+
+        await dbConnect();
+        const user = await User.findOne({ email: credentials.email }).select("+password");
+        if (!user?.password || !(await bcrypt.compare(credentials.password, user.password))) {
           return null;
         }
 
-        await dbConnect();
-        try {
-          const user = await User.findOne({ email: credentials.email });
-          if (user) {
-            const isPasswordCorrect = await bcrypt.compare(
-              credentials.password,
-              user.password || ""
-            );
-            if (isPasswordCorrect) {
-              return user;
-            }
-          }
-        } catch (err) {
-          throw new Error(err as string);
-        }
-        return null;
+        return {
+          id: user._id.toString(),
+          email: user.email,
+          name: user.fullname,
+          image: user.profile_image,
+          username: user.username,
+        };
       },
     }),
-
     GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID as string,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+      clientId: process.env.GOOGLE_CLIENT_ID ?? "",
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
     }),
-    // ...add more providers here
   ],
   callbacks: {
-    async signIn({ user, account, session }: any) {
+    async signIn({ user, account, profile }) {
+      if (account?.provider !== "google") return true;
+      if (
+        !user.email ||
+        !profile ||
+        !("email_verified" in profile) ||
+        profile.email_verified !== true
+      ) {
+        return false;
+      }
+
       await dbConnect();
-
-      if (account.provider === "google") {
-        // Check if user already exists in the database
-        const existingUser = await User.findOne({ email: user.email });
-
-        if (!existingUser) {
-          // If user does not exist, create a new user document
-          //username should be unique , not contain any special characters and should be lowercase
-          let username = user.email
-            .split("@")[0]
-            .replace(/[^a-zA-Z0-9]/g, "")
-            .toLowerCase();
-          const existingUsername = await User.findOne({
-            username: username,
-          });
-          if (existingUsername) {
-            username = username + Math.floor(Math.random() * 1000);
-          }
-          const newUser = await User.create({
-            username: username,
-            email: user.email,
-            fullname: user.name,
-            display_name: user.name.split(" ")[0],
-            profile_image: user.image,
-            isProfileCompleted: false,
-          });
-          console.log("New user created: ", newUser);
-          user.id = newUser._id;
-          user.username = newUser.username;
-        } else {
-          console.log("ExistingUser: ", existingUser);
-          user.id = existingUser._id;
-          user.username = existingUser.username;
-          user.profile_image = existingUser.profile_image;
-        }
+      let accountUser = await User.findOne({ email: user.email });
+      if (!accountUser) {
+        const emailName = user.email.split("@")[0];
+        const baseUsername = emailName.toLowerCase().replace(/[^a-z0-9]/g, "") || "creator";
+        const existingUsername = await User.exists({ username: baseUsername });
+        const username = existingUsername
+          ? `${baseUsername}${randomBytes(4).toString("hex")}`
+          : baseUsername;
+        const name = user.name?.trim() || emailName;
+        accountUser = await User.findOneAndUpdate(
+          { email: user.email },
+          {
+            $setOnInsert: {
+              username,
+              fullname: name,
+              display_name: name.split(/\s+/)[0],
+              profile_image: user.image ?? "",
+            },
+          },
+          { new: true, upsert: true, runValidators: true }
+        );
       }
-      return user;
+
+      user.id = accountUser._id.toString();
+      user.username = accountUser.username;
+      user.image = accountUser.profile_image;
+      return true;
     },
-    async jwt({ token, account, user }: any) {
-      // Persist the OAuth access_token and or the user id to the token right after signin
-      if (account) {
-        token.accessToken = account.access_token;
-        token.id = user._id || user.id;
+    async jwt({ token, user }) {
+      if (user) {
+        token.id = user.id;
         token.username = user.username;
-        token.image = user.profile_image;
+        token.picture = user.image;
       }
+      delete token.accessToken;
       return token;
     },
-    async session({ session, token, user }: any) {
-      // Send properties to the client, like an access_token and user id from a provider.
-      session.accessToken = token.accessToken;
+    async session({ session, token }) {
       session.user.id = token.id;
       session.user.username = token.username;
-      session.user.image = token.image;
+      session.user.image = typeof token.image === "string" ? token.image : token.picture;
       return session;
     },
   },
-  pages: {
-    signIn: "/signin", // Customize the sign-in page URL
-  },
+  pages: { signIn: "/signin" },
 };

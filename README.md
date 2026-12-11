@@ -94,7 +94,8 @@ Integration and Flexibility: The platform is designed to be extensible, allowing
    ```
 
 2. **Set up environment variables:**
-   Create a `.env.local` file and configure it according to the provided `env.example`.
+   Copy `env.example` to `.env.local` and fill in the MongoDB, Google OAuth and OpenAI credentials.
+   Generate `NEXTAUTH_SECRET` with `openssl rand -base64 32`.
 
 3. **Start the development server:**
 
@@ -102,7 +103,13 @@ Integration and Flexibility: The platform is designed to be extensible, allowing
    npm run dev
    ```
 
-4. Open `http://localhost:3000` in your browser to play DrawDash locally.
+4. Open `http://localhost:3000` in your browser. The API responds at `/api`.
+
+For the Vercel production deployment, set `NEXTAUTH_URL=https://imagine-kit.vercel.app`
+and register `https://imagine-kit.vercel.app/api/auth/callback/google` on the Google OAuth client.
+Store `OPENAI_API_KEY` as a server-side Vercel secret. AI requests require a signed-in Imagine Kit session.
+
+For local Google sign-in, add `http://localhost:3000/api/auth/callback/google` to the OAuth client.
 
 ## License
 

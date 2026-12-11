@@ -2,6 +2,7 @@
 import dbConnect from "@/lib/dbConnect";
 import App from "@/models/App";
 import { NextResponse } from "next/server";
+import { publicOwnerFields, publicWorlds } from "@/lib/worldAccess";
 
 export const revalidate = 0;
 
@@ -11,14 +12,14 @@ export const revalidate = 0;
 export async function GET() {
   try {
     await dbConnect();
-    const apps = await App.find({ is_published: true, is_private: false })
-      .populate("owner")
+    const apps = await App.find(publicWorlds)
+      .populate("owner", publicOwnerFields)
       .sort({ createdAt: -1 });
     return NextResponse.json(apps, {
       status: 200,
     });
   } catch (error: any) {
     console.error("Error fetching apps:", error.message);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load published worlds" }, { status: 503 });
   }
 }

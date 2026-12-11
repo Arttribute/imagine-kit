@@ -9,16 +9,22 @@ import BetaSticker from "@/components/layout/BetaSticker";
 export default function Worlds() {
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     getApps();
   }, []);
 
   const getApps = async () => {
-    const response = await fetch("/api/apps/published");
-    const data = await response.json();
-    setApps(data);
-    setLoading(false);
+    try {
+      const response = await fetch("/api/apps/published");
+      if (!response.ok) throw new Error("Could not load published worlds");
+      setApps(await response.json());
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -58,7 +64,11 @@ export default function Worlds() {
               <p>Loading...</p>
             </div>
           )}
-          {apps && <WorldsList apps={apps} />}
+          {error ? (
+            <p role="alert">Published worlds are temporarily unavailable.</p>
+          ) : (
+            <WorldsList apps={apps} />
+          )}
         </div>
       </div>
     </div>

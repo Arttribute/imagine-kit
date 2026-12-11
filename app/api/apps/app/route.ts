@@ -1,45 +1,51 @@
-// app/api/apps/route.ts
 import dbConnect from "@/lib/dbConnect";
 import App from "@/models/App";
+import { getSessionUserId, signInRequired } from "@/lib/configs/auth/session";
+import { publicOwnerFields, visibleWorlds } from "@/lib/worldAccess";
+import { worldDetails } from "@/lib/worldDetails";
+import { isObjectIdOrHexString } from "mongoose";
 import { NextResponse } from "next/server";
 
-/**
- * GET /api/apps - Get all apps
- */
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const _id = searchParams.get("appId");
+  const id = new URL(request.url).searchParams.get("appId");
+  if (!isObjectIdOrHexString(id)) {
+    return NextResponse.json({ error: "Invalid world ID" }, { status: 400 });
+  }
+  const userId = await getSessionUserId();
   try {
     await dbConnect();
-    const app = await App.findOne({ _id })
-      .populate("owner")
-      .sort({ createdAt: -1 });
-    return NextResponse.json(app, { status: 200 });
-  } catch (error: any) {
-    console.error("Error fetching apps:", error.message);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const app = await App.findOne({ _id: id, ...visibleWorlds(userId) })
+      .populate("owner", publicOwnerFields);
+    if (!app) return NextResponse.json({ error: "World not found" }, { status: 404 });
+    return NextResponse.json(app);
+  } catch {
+    return NextResponse.json({ error: "Could not load world" }, { status: 503 });
   }
 }
 
-/**
- * PUT /api/apps - Update an app
- */
-
 export async function PUT(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("appId");
-  console.log("id", id);
+  const userId = await getSessionUserId();
+  if (!userId) return signInRequired();
+
+  const id = new URL(request.url).searchParams.get("appId");
+  if (!isObjectIdOrHexString(id)) {
+    return NextResponse.json({ error: "Invalid world ID" }, { status: 400 });
+  }
   try {
-    await dbConnect();
     const { detailsToUpdate } = await request.json();
-    console.log("detailsToUpdate", detailsToUpdate);
-    const updatedApp = await App.findByIdAndUpdate(id, detailsToUpdate, {
-      new: true,
-    });
-    console.log("Updated app", updatedApp);
-    return NextResponse.json(updatedApp, { status: 200 });
-  } catch (error: any) {
-    console.error("Error updating app:", error.message);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const details = worldDetails.partial().safeParse(detailsToUpdate);
+    if (!details.success) {
+      return NextResponse.json({ error: "Invalid world details" }, { status: 400 });
+    }
+    await dbConnect();
+    const updatedApp = await App.findOneAndUpdate(
+      { _id: id, owner: userId },
+      { $set: details.data },
+      { new: true, runValidators: true }
+    );
+    if (!updatedApp) return NextResponse.json({ error: "World not found" }, { status: 404 });
+    return NextResponse.json(updatedApp);
+  } catch {
+    return NextResponse.json({ error: "Could not update world" }, { status: 500 });
   }
 }

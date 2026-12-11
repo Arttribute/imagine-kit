@@ -1,9 +1,9 @@
-import { Inter } from "next/font/google";
 import "./globals.css";
-import { Chakra_Petch, Space_Grotesk } from "next/font/google";
+import { Space_Grotesk } from "next/font/google";
 import React from "react";
 import SessionProvider from "@/providers/SessionProvider";
 import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/configs/auth/authOptions";
 import "reactflow/dist/style.css";
 import { Analytics } from "@vercel/analytics/react";
 
@@ -19,7 +19,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const session = await getServerSession();
+  const session = await getServerSession(authOptions);
   return (
     <html lang="en">
       <body className={space_grotesk.className}>

@@ -1,9 +1,8 @@
 "use client";
-import React, { useState } from "react";
-import { SessionProvider } from "next-auth/react";
+import { SessionProvider, type SessionProviderProps } from "next-auth/react";
 
-const AuthProvider = ({ children }: any) => {
-  return <SessionProvider>{children}</SessionProvider>;
+const AuthProvider = ({ children, session }: SessionProviderProps) => {
+  return <SessionProvider session={session}>{children}</SessionProvider>;
 };
 
 export default AuthProvider;
